@@ -1,0 +1,104 @@
+{
+  "base_seed": 20261204,
+  "dataset_version": "1.0.0",
+  "end_date_inclusive": "2026-06-28",
+  "generated_files": {
+    "ground_truth/canonical.csv": "dc6d90122c9684f0029e77c4f9a6c7fd6ae002b72efe676ee51ca2fcfadeeab3",
+    "ground_truth/heterogeneous_clustered.csv": "8f7ae2d728b6936d3b98b13385efda6a87e440c31ee7d0a4bde51653e2085933",
+    "ground_truth/incomplete_observation_log.csv": "46020b375001b8a8d9f7ffc2525347fe4a3271d53438bfe83e1c2d9d5ef14d44",
+    "ground_truth/incomplete_observations.csv": "e58bb7e1433d42c44ee3d5e967f13a5ad8358a4a7e95e0b64db477a5a699f1a5",
+    "ground_truth/overdispersed.csv": "6c91c2272d7eb200d5f14dd94ae2e008bdf7ebef742e5edc986c09cfcc888e7e",
+    "ground_truth/poisson_independent.csv": "6abf691a84a0295eec60cc25251271c0413b993b517db80e6faa45cc23573d51",
+    "ground_truth/structural_drift.csv": "68d24bee43f5acbbb5f637252523c674cbbcbe18aac3e8dccf5fd0fa3f8a28af",
+    "scenarios/canonical/incidents.csv": "1575f036c0b5af3e52664631ed863579e3ee850c0a496ae692271d1f634d32a7",
+    "scenarios/canonical/weekly_panel.csv": "095ad9a6649f235b3038d5e28f2b3146eb92f8d15ef063e1182a5e946b28b00d",
+    "scenarios/heterogeneous_clustered/incidents.csv": "18ce55a89ce27ffb9c226f34a36edbe3ac85ea0ff9a9576b922f8b4302aa5bd1",
+    "scenarios/heterogeneous_clustered/weekly_panel.csv": "fbec29fd5f8f28116c207fe89c4161e16c5b905164add190e70de00ed21080e7",
+    "scenarios/incomplete_observations/incidents.csv": "a87a7352363a62c01925e095c1fca31ca62ee9877173346b2452de5b27b4b81a",
+    "scenarios/incomplete_observations/weekly_panel.csv": "070805442a7293b6457842d263a3d3d23a26fbadea05185846eba8f92b601d17",
+    "scenarios/overdispersed/incidents.csv": "85d3c6466960e5ec0d6f98c4801c75df9d6fffa0a4e3e084e6582f6ea2f6c249",
+    "scenarios/overdispersed/weekly_panel.csv": "295fe8cc7af12762680789d5f10060b9e76e6a51856a38f5ca949aec8e190449",
+    "scenarios/poisson_independent/incidents.csv": "21bbe28c53e72b7eb21e52a760ca01c8253d58159a14cfc4c62932c5d7ed26ae",
+    "scenarios/poisson_independent/weekly_panel.csv": "425b52b76b19b2277d6e14176eae58b36c3d36496c5aaafade5ef59d08b19a08",
+    "scenarios/structural_drift/incidents.csv": "9978dfd367ad4612aa64989ea52a431183bab70152b8af130b851b12b665d43e",
+    "scenarios/structural_drift/weekly_panel.csv": "6940eff7336cab0dd8a1c49a51bf2191d55565f41421a0c38706eef2222719a5"
+  },
+  "generator_version": "1.1.0",
+  "groups": 224,
+  "parameters": {
+    "canonical": {
+      "exposure_power": 0.35,
+      "group_ar": 0.6,
+      "group_sd": 0.32,
+      "lognormal_sd": 0.8,
+      "quarter_totals": "fixed_to_BSI_reference",
+      "uniform_mix": 0.15,
+      "weekly_ar": 0.55,
+      "weekly_sd": 0.38
+    },
+    "drift": {
+      "aggregate_multiplier": 1.45,
+      "change_week_zero_based": 78,
+      "lognormal_sd": 0.7
+    },
+    "dynamic": {
+      "alpha": 0.65,
+      "excitation_ratio": 0.4,
+      "warmup_weeks": 104
+    },
+    "incomplete": {
+      "delay_days_after_week_end": [
+        1,
+        35
+      ],
+      "delay_probability": 0.18,
+      "gap_groups": 22,
+      "gap_weeks": [
+        2,
+        5
+      ],
+      "random_missing_draws": 450
+    },
+    "independent": {
+      "rate": "reference_total/(weeks*groups)"
+    },
+    "overdispersed": {
+      "negative_binomial_shape": 0.08
+    }
+  },
+  "python_version": "3.13.5",
+  "reference_files": {
+    "generate_dataset.py": "1fd15f193ad240e330a4ba870c345ae65198e494e0c4ab9dcc757f268b6e1d0c",
+    "reference/historical_reference.csv": "4bc389dbbb18e3a1c98bb02ae50df774c8ebb746ec6845d8a7bb6b854412f046",
+    "reference/regions.csv": "763acd987aa881f27b3b711dd422c00d12d85a501f1061915cbe76f4cb0fbc88",
+    "reference/sectors.csv": "e33ea389d74ad6fbe0a48dfb080d0b2377ceae6019ff25c57030ac3092126df6",
+    "reference/wz_reference.csv": "37ad386f1bab9f1dcf085319062336c29411f2ebdbc6ea4ca859053f706f5603"
+  },
+  "regions": 16,
+  "sectors": 14,
+  "splits": {
+    "test": [
+      104,
+      156
+    ],
+    "train": [
+      0,
+      78
+    ],
+    "validation": [
+      78,
+      104
+    ]
+  },
+  "start_date": "2023-07-03",
+  "synthetic": true,
+  "variant_seeds": {
+    "canonical": 20261204,
+    "heterogeneous_clustered": 20263222,
+    "incomplete_observations": 20266249,
+    "overdispersed": 20264231,
+    "poisson_independent": 20262213,
+    "structural_drift": 20265240
+  },
+  "weeks": 156
+}

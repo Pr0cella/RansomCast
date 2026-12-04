@@ -1,0 +1,15 @@
+series,period,count,unit,source_id
+bsi_de_leak_victims,2023-Q3,60,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2023-Q4,45,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2024-Q1,38,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2024-Q2,45,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2024-Q3,30,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2024-Q4,49,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2025-Q1,78,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2025-Q2,65,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2025-Q3,76,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2025-Q4,79,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2026-Q1,71,presumed leak-listed organizations,BSI2026_F4_7
+bsi_de_leak_victims,2026-Q2,106,presumed leak-listed organizations,BSI2026_F4_7
+bka_police_reported_ransomware,2024,950,police-reported cases,BSI2026_F3_15
+bka_police_reported_ransomware,2025,1041,police-reported cases,BSI2026_F3_15

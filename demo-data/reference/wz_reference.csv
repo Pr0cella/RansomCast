@@ -1,0 +1,18 @@
+wz2008_section,description,legal_units_2024,stix_2_1_sector_proxy
+B,Mining and quarrying,1910,mining
+C,Manufacturing,209815,manufacturing
+D,"Electricity, gas, steam and air conditioning supply",74485,energy
+E,"Water supply, sewerage, waste management and remediation",11366,utilities
+F,Construction,388229,construction
+G,"Wholesale and retail trade, repair of motor vehicles",557277,retail
+H,Transportation and storage,107052,transportation
+I,Accommodation and food service,245555,hospitality-leisure
+J,Information and communication,142712,technology
+K,Financial and insurance activities,81464,financial-services
+L,Real estate activities,240013,commercial
+M,"Professional, scientific and technical activities",528276,commercial
+N,Administrative and support service activities,249523,commercial
+P,Education,81807,education
+Q,Human health and social work,271527,healthcare
+R,"Arts, entertainment and recreation",114772,entertainment
+S,Other service activities,238082,commercial

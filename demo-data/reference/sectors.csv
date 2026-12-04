@@ -1,0 +1,15 @@
+Sector,wz2008_proxy_sections,national_legal_units_2024,mapping_status
+commercial,L+M+N+S,1255894,approximate_many_to_one
+construction,F,388229,approximate_many_to_one
+education,P,81807,approximate_many_to_one
+energy,D,74485,approximate_many_to_one
+entertainment,R,114772,approximate_many_to_one
+financial-services,K,81464,approximate_many_to_one
+healthcare,Q,271527,approximate_many_to_one
+hospitality-leisure,I,245555,approximate_many_to_one
+manufacturing,C,209815,approximate_many_to_one
+mining,B,1910,approximate_many_to_one
+retail,G,557277,approximate_many_to_one
+technology,J,142712,approximate_many_to_one
+transportation,H,107052,approximate_many_to_one
+utilities,E,11366,approximate_many_to_one
