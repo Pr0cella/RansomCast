@@ -1,0 +1,92 @@
+import unittest
+
+import numpy as np
+
+from evaluate import (backtest_presets, brier, ece, log_loss, reliability_table, row_losses, select_index,
+                      select_params)
+from model import Params, candidates, one_step_intensity, prob_at_least_one
+from tests.synthetic import hawkes_counts, iid_counts
+
+
+def _skill(results, name):
+    base = results['baseline'].metrics()['nll']
+    return 100.0 * (base - results[name].metrics()['nll']) / base
+
+
+class MetricTests(unittest.TestCase):
+    def test_metrics_on_simple_inputs(self):
+        y = np.array([0, 1, 0, 1])
+        self.assertAlmostEqual(log_loss(y, [0.5] * 4), np.log(2))
+        self.assertAlmostEqual(brier(y, [0.5] * 4), 0.25)
+        self.assertAlmostEqual(ece(y, [0.5] * 4), 0.0)
+        self.assertLess(log_loss(y, y), 1e-12)
+
+    def test_reliability_bins_meet_min_count_and_cover_all(self):
+        rng = np.random.default_rng(0)
+        p = rng.uniform(0, 0.3, 5000)
+        y = rng.uniform(size=5000) < p
+        table = reliability_table(y, p, n_bins=20, min_count=400)
+        self.assertEqual(table['bin_count'].sum(), 5000)
+        self.assertTrue((table['bin_count'] >= 400).all())
+        self.assertEqual(len(table), 10)  # 20 slices of 250 joined in pairs
+        self.assertTrue(table['mean_pred'].is_monotonic_increasing)
+        self.assertTrue((table['event_rate_lo95'] <= table['event_rate']).all())
+        self.assertEqual(len(reliability_table(y[:300], p[:300], n_bins=20, min_count=400)), 1)
+
+
+class SelectionTests(unittest.TestCase):
+    def test_row_losses_match_one_step_intensity(self):
+        Y = hawkes_counts(T=100, V=10, seed=3).to_numpy()
+        c = Params(window=26, n=0.4, alpha=0.7, kappa=4.0)
+        losses = row_losses(Y, [c])[0]
+        p = prob_at_least_one(one_step_intensity(Y, c)[:100])
+        y = (Y > 0).astype(float)
+        manual = -(y * np.log(p) + (1 - y) * np.log(1 - p)).sum(axis=1)
+        np.testing.assert_allclose(losses[26:], manual[26:])
+        self.assertTrue(np.isnan(losses[:26]).all())
+
+    def test_select_index_skips_candidates_without_history(self):
+        Y = iid_counts(T=80, V=5, seed=0).to_numpy()
+        cands = [Params(window=52), Params(window=8)]
+        losses = row_losses(Y, cands)
+        self.assertEqual(select_index(losses, 20, 40), 1)
+        with self.assertRaises(ValueError):
+            select_index(losses[:1], 20, 40)
+
+
+class BacktestTests(unittest.TestCase):
+    def test_no_spurious_skill_without_clustering(self):
+        # a forecast that sees the week it scores would show large skill on data like this
+        for seed in (0, 1, 2):
+            res = backtest_presets(iid_counts(T=260, V=60, seed=seed), test_weeks=52, select_weeks=52)
+            self.assertLess(abs(_skill(res, 'unified')), 6.0, seed)
+            ns = [h['n'] for h in res['unified'].params_history]
+            self.assertLessEqual(np.median(ns), 0.3, seed)
+
+    def test_detects_self_excitation(self):
+        for seed in (0, 1, 2):
+            res = backtest_presets(hawkes_counts(T=260, V=60, n=0.5, alpha=0.8, seed=seed),
+                                   test_weeks=52, select_weeks=52)
+            self.assertGreater(_skill(res, 'unified'), 4.0, seed)
+            n_med = np.median([h['n'] for h in res['unified'].params_history])
+            self.assertTrue(0.3 <= n_med <= 0.8, (seed, n_med))
+
+    def test_backtest_shapes_and_bounds(self):
+        Y = hawkes_counts(T=200, V=20, seed=4)
+        res = backtest_presets(Y, presets=['baseline', 'unified'], test_weeks=30, select_weeks=40, refit_every=5)
+        r = res['unified']
+        self.assertEqual(r.preds.shape, (30, 20))
+        self.assertEqual(len(r.params_history), 6)
+        self.assertTrue(((r.preds >= 0) & (r.preds <= 1)).all())
+
+    def test_too_little_data_raises(self):
+        with self.assertRaises(ValueError):
+            backtest_presets(iid_counts(T=60, V=5), test_weeks=52, select_weeks=52)
+
+    def test_select_params_returns_preset_member(self):
+        p = select_params(hawkes_counts(T=150, V=20, seed=2), 'contagion', select_weeks=52)
+        self.assertIn(p, candidates('contagion'))
+
+
+if __name__ == '__main__':
+    unittest.main()
