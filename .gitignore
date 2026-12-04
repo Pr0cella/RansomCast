@@ -1,0 +1,17 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# run outputs (forecast.py, evaluate.py, framework CLIs)
+/output/
+
+# local incident data; keep real data out of the repository
+/data/
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

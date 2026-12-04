@@ -1,0 +1,11 @@
+# normalize text files to LF in the repository and working tree
+* text=auto eol=lf
+
+# binary files
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary
+
+# demo dataset: store byte for byte, manifest.json records SHA-256 hashes of these files
+demo-data/** -text -diff
