@@ -1,4 +1,4 @@
-# ClusterCast
+# RansomCast
 
 ![Version](https://img.shields.io/badge/version-0.1.0-blue) ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE) ![Dependencies](https://img.shields.io/badge/dependencies-numpy%20%7C%20pandas-lightgrey)
 
@@ -8,7 +8,7 @@ recent past.
 
 ## Purpose and function
 
-ClusterCast reads weekly incident counts per Bundesland and sector (a
+RansomCast reads weekly incident counts per Bundesland and sector (a
 *target*). It estimates the probability of at least one reported incident per
 target and week, and scores the same method on weeks it has not seen.
 

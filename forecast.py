@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-ClusterCast forecast entry point.
+RansomCast forecast entry point.
 
 Reads weekly counts per Bundesland x sector ("targets"), either from a weekly
 panel CSV (complete target list, missing weeks marked) or from an incident list,
@@ -309,7 +309,7 @@ def _pct(x):
 
 
 def _predictions_markdown(content: dict, min_p: float, bands: dict) -> str:
-    md = f"# ClusterCast forecast ({content['report_timestamp']})\n\n"
+    md = f"# RansomCast forecast ({content['report_timestamp']})\n\n"
     md += ("Probability of at least one reported incident per Bundesland x sector, from a proof-of-concept model. "
            "See calibration.md for backtest results before using these numbers.\n\n")
     md += f"Targets below an average weekly probability of {min_p:.2%} are omitted.\n\n"
@@ -380,7 +380,7 @@ def generate_calibration_report(output_format: str = 'markdown', output_file: st
 
 
 def _calibration_markdown(content, summary, assets_dir, rel) -> str:
-    md = f"# ClusterCast backtest and calibration diagnostics ({content['report_timestamp']})\n\n"
+    md = f"# RansomCast backtest and calibration diagnostics ({content['report_timestamp']})\n\n"
     if not summary:
         return md + "No backtest results available (not enough weeks of data, or diagnostics were skipped).\n"
     weeks = summary[0].get('test_window_weeks')

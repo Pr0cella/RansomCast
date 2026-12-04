@@ -1,4 +1,4 @@
-# ClusterCast
+# RansomCast
 # Python 3.10 or later
 
 pandas>=1.5.0
