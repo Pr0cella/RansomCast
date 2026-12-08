@@ -1,10 +1,11 @@
+import math
 import unittest
 
 import numpy as np
 
-from evaluate import (backtest_presets, brier, ece, log_loss, reliability_table, row_losses, select_index,
-                      select_params)
-from model import Params, candidates, one_step_intensity, prob_at_least_one
+from evaluate import (PresetForecaster, backtest_presets, brier, ece, log_loss, reliability_table, row_losses,
+                      select_index, select_params)
+from model import Params, candidates, one_step_intensity, prob_at_least_one, shrunk_rate
 from tests.synthetic import hawkes_counts, iid_counts
 
 
@@ -44,6 +45,43 @@ class SelectionTests(unittest.TestCase):
         manual = -(y * np.log(p) + (1 - y) * np.log(1 - p)).sum(axis=1)
         np.testing.assert_allclose(losses[26:], manual[26:])
         self.assertTrue(np.isnan(losses[:26]).all())
+
+    def test_preset_forecaster_matches_row_losses(self):
+        frame = hawkes_counts(T=120, V=12, seed=5)
+        cands = [Params(26, 0.4, 0.7, 4.0), Params(8, 0.0, 0.0, math.inf), Params(52, 0.3, 0.95, 0.0)]
+        default = row_losses(frame.to_numpy(), cands)
+        np.testing.assert_array_equal(row_losses(frame, cands, PresetForecaster()), default)
+        np.testing.assert_array_equal(row_losses(frame.to_numpy(), cands, PresetForecaster()), default)
+
+    def test_preset_forecaster_matches_one_step_intensity(self):
+        Y = hawkes_counts(T=120, V=12, seed=6).to_numpy()
+        f, cache = PresetForecaster(), {}
+        for c in (Params(26, 0.4, 0.7, 4.0), Params(26, 0.0, 0.0, 4.0), Params(8, 0.6, 0.0, math.inf)):
+            np.testing.assert_array_equal(f.intensity(Y, c, cache), one_step_intensity(Y, c))
+        # the cached rate arrays are not modified by the nan rows set for each candidate
+        np.testing.assert_array_equal(cache[('rate', 26, 4.0)][26:], shrunk_rate(Y, 26, 4.0)[26:])
+
+    def test_cache_not_shared_between_data(self):
+        class Recorder(PresetForecaster):
+            def __init__(self):
+                self.calls = []
+
+            def proba(self, Y, cand, cache):
+                self.calls.append((Y, cache))  # keep references so ids stay unique
+                return super().proba(Y, cand, cache)
+
+        f = Recorder()
+        A = hawkes_counts(T=80, V=5, seed=1).to_numpy()
+        B = hawkes_counts(T=80, V=5, seed=2).to_numpy()
+        cands = [Params(8, 0.3, 0.5, 1.0), Params(8, 0.5, 0.5, 1.0)]
+        la, lb = row_losses(A, cands, f), row_losses(B, cands, f)
+        caches = {}
+        for data, cache in f.calls:
+            caches.setdefault(id(cache), set()).add(id(data))
+        self.assertEqual(len(caches), 2)  # one cache per call, shared by its candidates
+        self.assertTrue(all(len(ids) == 1 for ids in caches.values()))
+        np.testing.assert_array_equal(la, row_losses(A, cands))
+        np.testing.assert_array_equal(lb, row_losses(B, cands))
 
     def test_select_index_skips_candidates_without_history(self):
         Y = iid_counts(T=80, V=5, seed=0).to_numpy()

@@ -14,6 +14,18 @@ for all targets). Its 95% interval comes from a paired moving-block bootstrap
 over test weeks; it treats the forecasts as fixed and does not include the
 uncertainty of parameter selection.
 
+The engine works on a forecaster and a list of candidates (parameter sets). A
+forecaster provides:
+
+    proba(Y, cand, cache)  one-week-ahead P(>=1) for every week, shape (T+1, V);
+                           row t uses only weeks before t; nan before min_history
+    min_history(cand)      weeks of history needed before the first forecast
+    describe(cand)         json-safe parameter dict for params_history and reports
+
+`PresetForecaster` implements this for the presets of model.py. A cache dict
+belongs to exactly one Y: the engine never passes a cache to a call with other
+data, and forecasters keep data-dependent intermediate results only in it.
+
 CLI (from the repository root):
     python evaluate.py --data demo-data/scenarios/canonical/weekly_panel.csv --export-md
 """
@@ -30,8 +42,7 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from model import (PRESETS, Params, candidates, excitation_filter, one_step_intensity,
-                   prob_at_least_one, shrunk_rate)
+from model import PRESETS, Params, candidates, excitation_filter, prob_at_least_one, shrunk_rate
 
 try:
     import matplotlib
@@ -130,31 +141,64 @@ def labels_from_counts(Y) -> np.ndarray:
 
 # --- selection and backtest ------------------------------------------------
 
-def row_losses(Y, cands: Sequence[Params]) -> np.ndarray:
+class PresetForecaster:
+    """Forecaster for model.Params candidates (the presets of model.py).
+
+    Rates are cached per (window, kappa) and excitation filters per alpha, so
+    a grid of candidates on the same data shares them.
+    """
+
+    @staticmethod
+    def _values(Y, cache: dict) -> np.ndarray:
+        if 'values' not in cache:
+            cache['values'] = np.asarray(Y, dtype=float)
+        return cache['values']
+
+    def intensity(self, Y, cand: Params, cache: dict) -> np.ndarray:
+        """Same values as model.one_step_intensity(Y, cand), using the cache."""
+        values = self._values(Y, cache)
+        key = ('rate', cand.window, cand.kappa)
+        if key not in cache:
+            cache[key] = shrunk_rate(values, cand.window, cand.kappa)
+        lam = (1.0 - cand.n) * cache[key]  # new array; the cached one is not modified
+        if cand.n > 0.0:
+            fkey = ('filter', cand.alpha)
+            if fkey not in cache:
+                cache[fkey] = excitation_filter(values, cand.alpha)
+            lam = lam + cand.beta * cache[fkey]
+        lam[: cand.window] = np.nan
+        return lam
+
+    def proba(self, Y, cand: Params, cache: dict) -> np.ndarray:
+        return prob_at_least_one(self.intensity(Y, cand, cache))
+
+    def min_history(self, cand: Params) -> int:
+        return int(cand.window)
+
+    def describe(self, cand: Params) -> dict:
+        return cand.as_dict()
+
+
+def row_losses(Y, cands: Sequence, forecaster=None) -> np.ndarray:
     """Log loss summed over observed targets for every candidate and every week.
 
-    Returns shape (len(cands), T). Weeks without a full window of history are nan.
+    Returns shape (len(cands), T). Weeks without enough history are nan. A nan
+    forecast for an observed cell makes that week's loss nan. One cache is used
+    for all candidates of this call.
     """
-    Y = np.asarray(Y, dtype=float)
-    T, V = Y.shape
-    y = labels_from_counts(Y)
+    forecaster = forecaster or PresetForecaster()
+    values = np.asarray(Y, dtype=float)
+    T, V = values.shape
+    y = labels_from_counts(values)
     observed = np.isfinite(y)
     y0 = np.where(observed, y, 0.0)
-    rates: Dict[tuple, np.ndarray] = {}
-    filters: Dict[float, np.ndarray] = {}
+    cache: dict = {}
     out = np.full((len(cands), T), np.nan)
     for i, c in enumerate(cands):
-        key = (c.window, c.kappa)
-        if key not in rates:
-            rates[key] = shrunk_rate(Y, c.window, c.kappa)[:T]
-        lam = (1.0 - c.n) * rates[key]
-        if c.n > 0.0:
-            if c.alpha not in filters:
-                filters[c.alpha] = excitation_filter(Y, c.alpha)[:T]
-            lam = lam + c.beta * filters[c.alpha]
+        p = forecaster.proba(Y, c, cache)[:T]
         with np.errstate(invalid='ignore'):
-            loss = np.where(observed, cell_log_loss(y0, prob_at_least_one(lam)), 0.0).sum(axis=1)
-        loss[: c.window] = np.nan
+            loss = np.where(observed, cell_log_loss(y0, p), 0.0).sum(axis=1)
+        loss[: forecaster.min_history(c)] = np.nan
         out[i] = loss
     return out
 
@@ -191,29 +235,37 @@ class BacktestResult:
                 'mean_p': float(p.mean()), 'obs_rate': float(y.mean()), 'n_predictions': int(y.size)}
 
 
-def backtest(Y: pd.DataFrame, cands: Sequence[Params], name: str, test_weeks: int = 52,
-             select_weeks: int = 52, refit_every: int = 4, losses: Optional[np.ndarray] = None) -> BacktestResult:
-    """Nested rolling-origin backtest over the last `test_weeks` weeks of Y."""
+def backtest(Y: pd.DataFrame, cands: Sequence, name: str, test_weeks: int = 52,
+             select_weeks: int = 52, refit_every: int = 4, losses: Optional[np.ndarray] = None,
+             forecaster=None) -> BacktestResult:
+    """Nested rolling-origin backtest over the last `test_weeks` weeks of Y.
+
+    `losses` (from row_losses with the same forecaster and candidates) can be
+    passed to avoid recomputing them.
+    """
+    forecaster = forecaster or PresetForecaster()
     values = Y.to_numpy(dtype=float)
     T = values.shape[0]
     start = T - test_weeks
     if test_weeks < 1 or refit_every < 1 or select_weeks < 1:
         raise ValueError('test_weeks, select_weeks and refit_every must be >= 1')
-    if start - select_weeks < min(c.window for c in cands):
+    min_history = min(forecaster.min_history(c) for c in cands)
+    if start - select_weeks < min_history:
         raise ValueError(f'not enough weeks: have {T}, need at least '
-                         f'{test_weeks + select_weeks + min(c.window for c in cands)}')
+                         f'{test_weeks + select_weeks + min_history}')
     if losses is None:
-        losses = row_losses(values, cands)
+        losses = row_losses(Y, cands, forecaster)
     preds = np.empty((test_weeks, values.shape[1]))
     history = []
-    lam_cache: Dict[int, np.ndarray] = {}
+    cache: dict = {}  # same Y for the whole backtest
+    proba_cache: Dict[int, np.ndarray] = {}
     for r in range(start, T, refit_every):
         idx = select_index(losses, r - select_weeks, r)
-        if idx not in lam_cache:
-            lam_cache[idx] = one_step_intensity(values, cands[idx])
+        if idx not in proba_cache:
+            proba_cache[idx] = forecaster.proba(Y, cands[idx], cache)
         stop = min(r + refit_every, T)
-        preds[r - start: stop - start] = prob_at_least_one(lam_cache[idx][r:stop])
-        history.append({'refit_week': str(Y.index[r].date()), **cands[idx].as_dict()})
+        preds[r - start: stop - start] = proba_cache[idx][r:stop]
+        history.append({'refit_week': str(Y.index[r].date()), **forecaster.describe(cands[idx])})
     return BacktestResult(name=name, preds=preds, labels=labels_from_counts(values[start:T]),
                           weeks=list(Y.index[start:T]), params_history=history, select_weeks=select_weeks)
 
