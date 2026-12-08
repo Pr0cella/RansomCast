@@ -16,5 +16,5 @@ venv/
 .DS_Store
 Thumbs.db
 
-# develelopment docs
+# development docs
 /docs/dev
