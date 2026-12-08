@@ -3,8 +3,8 @@ import unittest
 
 import numpy as np
 
-from evaluate import (PresetForecaster, backtest_presets, brier, ece, log_loss, reliability_table, row_losses,
-                      select_index, select_params)
+from evaluate import (PresetForecaster, backtest_models, backtest_presets, brier, ece, log_loss, reliability_table,
+                      row_losses, select_candidate, select_index, select_params, summary_rows)
 from model import Params, candidates, one_step_intensity, prob_at_least_one, shrunk_rate
 from tests.synthetic import hawkes_counts, iid_counts
 
@@ -116,6 +116,28 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual(r.preds.shape, (30, 20))
         self.assertEqual(len(r.params_history), 6)
         self.assertTrue(((r.preds >= 0) & (r.preds <= 1)).all())
+
+    def test_backtest_models_matches_backtest_presets(self):
+        Y = hawkes_counts(T=160, V=15, seed=8)
+        names = ['pooled', 'baseline', 'contagion', 'hybrid', 'unified']
+        ref = backtest_presets(Y, names, test_weeks=30, select_weeks=40, refit_every=4)
+
+        class Separate(PresetForecaster):
+            """not a plain PresetForecaster, so its losses are computed separately from the shared matrix"""
+
+        for f in (PresetForecaster(), Separate()):
+            res = backtest_models(Y, {n: (f, candidates(n)) for n in names[1:]},
+                                  test_weeks=30, select_weeks=40, refit_every=4)
+            self.assertEqual(list(res), names)  # pooled added first
+            for n in names:
+                np.testing.assert_array_equal(res[n].preds, ref[n].preds)
+                self.assertEqual(res[n].params_history, ref[n].params_history)
+            self.assertEqual(summary_rows(res), summary_rows(ref))
+
+    def test_select_candidate_matches_select_params(self):
+        Y = hawkes_counts(T=150, V=20, seed=2)
+        for preset in ('pooled', 'hybrid', 'unified'):
+            self.assertEqual(select_candidate(Y, candidates(preset), 52), select_params(Y, preset, 52))
 
     def test_too_little_data_raises(self):
         with self.assertRaises(ValueError):

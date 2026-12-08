@@ -270,27 +270,58 @@ def backtest(Y: pd.DataFrame, cands: Sequence, name: str, test_weeks: int = 52,
                           weeks=list(Y.index[start:T]), params_history=history, select_weeks=select_weeks)
 
 
+def _backtest_entries(Y: pd.DataFrame, entries, test_weeks: int, select_weeks: int,
+                      refit_every: int) -> Dict[str, BacktestResult]:
+    """Backtest every entry (name -> (forecaster, cands)) in order.
+
+    Entries with a plain PresetForecaster and preset candidates share one loss
+    matrix computed over the unified grid; the presets are subsets of it.
+    """
+    shared = pos = None
+    results = {}
+    for name, (forecaster, cands) in entries.items():
+        losses = None
+        if type(forecaster) is PresetForecaster and all(isinstance(c, Params) for c in cands):
+            if shared is None:
+                unified = candidates('unified')
+                pos = {c: i for i, c in enumerate(unified)}
+                shared = row_losses(Y, unified, forecaster)
+            if all(c in pos for c in cands):
+                losses = shared[[pos[c] for c in cands]]
+        results[name] = backtest(Y, cands, name, test_weeks, select_weeks, refit_every, losses, forecaster)
+    return results
+
+
 def backtest_presets(Y: pd.DataFrame, presets: Sequence[str] = tuple(PRESETS), test_weeks: int = 52,
                      select_weeks: int = 52, refit_every: int = 4) -> Dict[str, BacktestResult]:
     """Backtest each preset. Losses are computed once for the unified grid; presets are subsets of it."""
-    unified = candidates('unified')
-    losses = row_losses(Y.to_numpy(dtype=float), unified)
-    pos = {c: i for i, c in enumerate(unified)}
-    results = {}
-    for name in presets:
-        cands = candidates(name)
-        idx = [pos[c] for c in cands]
-        results[name] = backtest(Y, cands, name, test_weeks, select_weeks, refit_every, losses[idx])
-    return results
+    forecaster = PresetForecaster()
+    entries = {name: (forecaster, candidates(name)) for name in presets}
+    return _backtest_entries(Y, entries, test_weeks, select_weeks, refit_every)
+
+
+def backtest_models(Y: pd.DataFrame, entries, test_weeks: int = 52, select_weeks: int = 52,
+                    refit_every: int = 4) -> Dict[str, BacktestResult]:
+    """Backtest models given as an ordered mapping name -> (forecaster, candidates).
+
+    The `pooled` preset is added first when missing, as the reference for skill scores.
+    """
+    entries = dict(entries)
+    if REFERENCE not in entries:
+        entries = {REFERENCE: (PresetForecaster(), candidates(REFERENCE)), **entries}
+    return _backtest_entries(Y, entries, test_weeks, select_weeks, refit_every)
+
+
+def select_candidate(Y, cands: Sequence, select_weeks: int = 52, forecaster=None):
+    """Candidate with the lowest mean log loss over the last `select_weeks` weeks."""
+    losses = row_losses(Y, cands, forecaster)
+    T = losses.shape[1]
+    return cands[select_index(losses, T - select_weeks, T)]
 
 
 def select_params(Y: pd.DataFrame, preset: str, select_weeks: int = 52) -> Params:
     """Parameters with the lowest mean log loss over the last `select_weeks` weeks."""
-    cands = candidates(preset)
-    values = Y.to_numpy(dtype=float)
-    losses = row_losses(values, cands)
-    T = values.shape[0]
-    return cands[select_index(losses, T - select_weeks, T)]
+    return select_candidate(Y, candidates(preset), select_weeks)
 
 
 def skill_ci(model: BacktestResult, reference: BacktestResult, block: int = 4, n_boot: int = 2000,
