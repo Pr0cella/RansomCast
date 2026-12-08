@@ -10,7 +10,9 @@ recent past.
 
 RansomCast reads weekly incident counts per Bundesland and sector (a
 *target*). It estimates the probability of at least one reported incident per
-target and week, and scores the same method on weeks it has not seen.
+target and week, and scores the same method on weeks it has not seen. The
+method works for weekly event counts of any labeled groups; see
+[Other datasets](#other-datasets).
 
 | Output | What you get |
 | --- | --- |
@@ -33,13 +35,22 @@ data is included.
 ## Usage
 
 Requires **Python 3.10 or newer** with numpy and pandas; matplotlib is
-optional (plots). Run from the project root:
+optional (plots). Run all commands from the project root.
 
 ```sh
 python -m pip install -r requirements.txt
+
+# forecast, backtest of all presets, reports in output/
 python forecast.py --data demo-data/scenarios/canonical/weekly_panel.csv
-python evaluate.py --data <panel.csv>          # backtest only
+
+# backtest only; save results as CSV or Markdown
+python evaluate.py --data <panel.csv> --models pooled,unified --export-csv
 ```
+
+`evaluate.py` takes `--data`, `--test-weeks`, `--select-weeks` and
+`--refit-every` (see [Options](#options)), plus `--models`, `--out-dir`,
+`--export-csv` and `--export-md`. `example.py` shows the same steps from
+Python.
 
 ### Input
 
@@ -68,18 +79,81 @@ which git ignores.
 `EXPORT_MD=false` or `EXPORT_JSON=false` skips a report format.
 `CALIBRATION_N_BINS` and `CAL_MIN_COUNT_PER_BIN` set the reliability bins.
 
-### Other tools
+### Other datasets
+
+The model is tuned for sparse weekly incident counts, but nothing in it is
+specific to ransomware or Germany. It applies to weekly event counts for any
+set of labeled groups, where the question is whether at least one event occurs
+per group and week.
+
+- **CSV input:** put the two group labels in the `Bundesland` and `Sector`
+  columns, for example region and product. For one label, set `Sector` to a
+  constant. Targets are named `<Bundesland> | <Sector>`; the second label is
+  lowercased.
+- **Python:** `backtest_presets`, `select_params` and `forecast_intensity`
+  take a table of weeks x groups with a weekly date index (empty = missing
+  week); see `example.py`.
+
+Requirements and limits:
+
+- Counts must be non-negative whole numbers in consecutive weekly steps. Other
+  values (amounts, measurements) do not fit the model. Counts are not checked:
+  in a weekly panel, values that are not numbers become missing weeks, and
+  negative or fractional values are used as given.
+- The backtest needs at least test + selection + 8 weeks (112 by default).
+- The parameter grid, the risk bands (`PROBABILITY_BANDS` in `forecast.py`)
+  and the report text are set for this use case. Check them for other data.
+- Results on other data are not validated. Run the backtest and compare with
+  `pooled` before you use the forecasts.
+
+[docs/other-datasets.md](docs/other-datasets.md) gives example datasets,
+related models in other fields and plugin examples for extensions.
+
+### Custom models
+
+A custom model is a subclass of `framework.base.ModelInterface` in a file in
+`plugins/models/`. Files there are found automatically; see
+`plugins/models/example_custom.py`.
+
+| Member | Purpose |
+| --- | --- |
+| `id`, `name`, `version` | `id` is the name used with `--model` |
+| `fit(train_df)` | Gets the last `--train-window` weeks (weeks x targets, missing weeks empty); returns any state |
+| `predict_proba(state, context)` | Returns P(at least one event) per target. `context` holds `Y_train`, `Y_hist` (all weeks before the forecast week) and `step` (weeks ahead, 0 = first) |
+| `get_search_space()` | Parameters for random search (`SearchParam`); empty list disables tuning |
+| `required_features()` | Must be defined, but the framework does not use it; return `['week', 'Target_V']` |
+
+Models never receive the forecast week or later weeks.
 
 ```sh
-python -m framework.modular_runner --list-models      # built-in presets and plugins
-python -m framework.modular_backtest --model unified  # backtest any model
-python -m framework.compare_backtests --old output --new output
-python -m framework.scaffold_plugin --id my_model     # plugin template
-python -m framework.validate_cli                      # check report files
+python -m framework.scaffold_plugin --id <id>       # new plugin from template
+python -m framework.modular_runner --list-models    # presets and plugins
+python -m framework.modular_runner --model <id> --horizon 13 --opt-budget 20
+python -m framework.modular_backtest --model <id> --model unified --export-csv
+python -m framework.compare_backtests --old output --new output  # last 2 runs
+python -m framework.validate_cli                    # check forecast.py reports
 ```
 
-Plugins are `ModelInterface` subclasses in `plugins/models/`. They receive
-only weeks before the forecast week.
+| Flag | Purpose |
+| --- | --- |
+| `--data PATH` | Input CSV, found as for `forecast.py`. |
+| `--model ID` | Model to run. Repeat in `modular_backtest` for several. `modular_runner` default: `hybrid`. |
+| `--all-models` | `modular_backtest`: run all presets and plugins. |
+| `--train-window N` | Weeks passed to `fit`. Default: 26. |
+| `--test-window N` | Weeks scored by `modular_backtest`. Default: 13. |
+| `--horizon N` | Weeks forecast by `modular_runner`. Default: 1. |
+| `--opt-budget N` | Random search trials. Default: 0 (off). `modular_runner` scores them on the last `--horizon` weeks of data, `modular_backtest` on up to 3 weeks before the test weeks. |
+| `--seed N` | Random search seed. Default: 0. |
+| `--plugins-dir PATH` | Plugin directory. Default: `plugins/models/`. |
+| `--export-csv`, `--export-md` | `modular_backtest`, `compare_backtests`: save results. `compare_backtests` reads the CSV files. |
+| `--out-dir PATH` | Directory for exports. Default: `output/`. |
+| `--emit-reports` | `modular_runner`: write `predictions.md` and `.json` for the model to `output/`, replacing those of `forecast.py`. `calibration.md` and `.json` are rebuilt from the last `forecast.py` run and do not describe the plugin. |
+
+Plugins get a simpler evaluation than the presets: one-week-ahead scores
+against `pooled` with fixed parameters, no interval for the skill and no
+reliability tables. For the presets, `evaluate.py` is the reference method.
+[docs/other-datasets.md](docs/other-datasets.md#extending-the-model-with-plugins)
+lists the differences.
 
 ## Method
 
@@ -213,6 +287,7 @@ python demo-data/generate_dataset.py --seed 7 --output /tmp/replicate
 ├── example.py           # minimal Python usage
 ├── framework/           # plugin interface and command-line tools
 ├── plugins/models/      # example plugins
+├── docs/                # use with other datasets, plugin examples
 ├── tests/               # unit and regression tests
 ├── demo-data/           # synthetic dataset (byte-exact, see .gitattributes)
 └── data/                # your own data (ignored by git)
