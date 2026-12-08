@@ -452,13 +452,23 @@ def format_skill(row: dict) -> str:
             f"[{row['skill_ci_low']:+.2f}, {row['skill_ci_high']:+.2f}]")
 
 
+_PARAM_ORDER = ('window', 'n', 'alpha', 'kappa')
+_PARAM_HIDDEN = {'refit_week', 'beta'}  # run metadata; beta is derived from n and alpha
+
+
+def format_params(params: dict) -> str:
+    """'k=v, ...' for display: window, n, alpha, kappa first, then other parameters sorted by name."""
+    keys = [k for k in _PARAM_ORDER if k in params]
+    keys += sorted(k for k in params if k not in _PARAM_ORDER and k not in _PARAM_HIDDEN)
+    return ', '.join(f"{k}={params[k]}" for k in keys)
+
+
 def format_table(rows: List[dict]) -> str:
     head = ('| model | NLL | Brier | ECE | mean p / observed | skill vs pooled [95% CI] | final params |\n'
             '|---|---|---|---|---|---|---|\n')
     body = ''
     for r in rows:
-        params = json.loads(r['final_params'])
-        p = ', '.join(f"{k}={params[k]}" for k in ('window', 'n', 'alpha', 'kappa') if k in params)
+        p = format_params(json.loads(r['final_params']))
         body += (f"| {r['model_id']} | {r['nll']:.5f} | {r['brier']:.5f} | {r['ece']:.5f} | "
                  f"{r['mean_p']:.4f} / {r['obs_rate']:.4f} | {format_skill(r)} | {p} |\n")
     return head + body

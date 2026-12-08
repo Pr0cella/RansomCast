@@ -27,8 +27,8 @@ import numpy as np
 import pandas as pd
 
 from model import PRESETS, WINDOWS, forecast_intensity, horizon_probability, prob_at_least_one
-from evaluate import (_slug, backtest_presets, format_skill, format_table, select_params, summary_rows,
-                      write_diagnostics)
+from evaluate import (_slug, backtest_presets, format_params, format_skill, format_table, select_params,
+                      summary_rows, write_diagnostics)
 
 # risk band thresholds on the average weekly probability (examples; adjust to context)
 MIN_AVG_WEEKLY_PROBABILITY = 0.005
@@ -323,7 +323,7 @@ def _predictions_markdown(content: dict, min_p: float, bands: dict) -> str:
         p = m.get('params') or {}
         md += f"## Model: {m['model_config']}\n\n"
         md += (f"Horizon: {m['forecast_horizon_weeks']} weeks | Start: {m['forecast_start_week']} | "
-               f"Params: window={p.get('window')}, n={p.get('n')}, alpha={p.get('alpha')}, kappa={p.get('kappa')}\n\n")
+               f"Params: {format_params(p)}\n\n")
         if not m['filtered_targets']:
             md += f"No target reaches {min_p:.2%}.\n\n"
             continue
@@ -440,7 +440,7 @@ def summary_rows_to_display(summary) -> list:
             'ECE': f"{r['ece']:.5f}",
             'Mean p / observed': f"{r['mean_p']:.4f} / {r['obs_rate']:.4f}",
             'Skill vs pooled [95% CI]': format_skill(r),
-            'Last params': ', '.join(f"{k}={params[k]}" for k in ('window', 'n', 'alpha', 'kappa') if k in params),
+            'Last params': format_params(params),
         })
     return out
 

@@ -1,10 +1,12 @@
+import json
 import math
 import unittest
 
 import numpy as np
 
-from evaluate import (PresetForecaster, backtest_models, backtest_presets, brier, ece, log_loss, reliability_table,
-                      row_losses, select_candidate, select_index, select_params, summary_rows)
+from evaluate import (PresetForecaster, backtest_models, backtest_presets, brier, ece, format_params, format_table,
+                      log_loss, reliability_table, row_losses, select_candidate, select_index, select_params,
+                      summary_rows)
 from model import Params, candidates, one_step_intensity, prob_at_least_one, shrunk_rate
 from tests.synthetic import hawkes_counts, iid_counts
 
@@ -21,6 +23,20 @@ class MetricTests(unittest.TestCase):
         self.assertAlmostEqual(brier(y, [0.5] * 4), 0.25)
         self.assertAlmostEqual(ece(y, [0.5] * 4), 0.0)
         self.assertLess(log_loss(y, y), 1e-12)
+
+    def test_format_params_order_and_hidden_keys(self):
+        preset = {'refit_week': '2024-01-01', 'window': 26, 'n': 0.3, 'alpha': 0.8, 'beta': 0.06, 'kappa': 'inf'}
+        self.assertEqual(format_params(preset), 'window=26, n=0.3, alpha=0.8, kappa=inf')
+        plugin = {'shape': 1.0, 'kappa': 4.0, 'refit_week': '2024-01-01', 'bias': 0.01}
+        self.assertEqual(format_params(plugin), 'kappa=4.0, bias=0.01, shape=1.0')
+        self.assertEqual(format_params({}), '')
+
+    def test_format_table_prints_extra_params(self):
+        row = {'model_id': 'm', 'nll': 0.1, 'brier': 0.02, 'ece': 0.001, 'mean_p': 0.02, 'obs_rate': 0.02,
+               'skill_vs_reference_percent': None,
+               'final_params': json.dumps({'refit_week': '2024-01-01', 'window': 8, 'beta': 0.1, 'shape': 0.3})}
+        line = format_table([row]).splitlines()[2]
+        self.assertTrue(line.endswith('| window=8, shape=0.3 |'), line)
 
     def test_reliability_bins_meet_min_count_and_cover_all(self):
         rng = np.random.default_rng(0)
